@@ -1,4 +1,5 @@
 import uuid
+import os
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Annotated
@@ -12,6 +13,7 @@ from app.database import SessionLocal
 from app.models import AuditLog, FlushStatus, InstallmentState, Invoice, InvoiceStatus, RedFlushRequest, ReissueLink
 
 app = FastAPI(title="Invoice red flush service")
+CROSS_MONTH_OWNER_APPROVAL_REQUIRED = os.getenv("CROSS_MONTH_OWNER_APPROVAL_REQUIRED", "true").lower() == "true"
 
 
 def get_db():
@@ -123,7 +125,7 @@ def finance_approve(
     if not request or request.status != FlushStatus.pending_finance:
         raise HTTPException(404, "待审核红冲申请不存在")
     invoice = db.get(Invoice, request.invoice_id)
-    if is_prior_month(invoice.issued_at, datetime.now(timezone.utc)):
+    if CROSS_MONTH_OWNER_APPROVAL_REQUIRED and is_prior_month(invoice.issued_at, datetime.now(timezone.utc)):
         request.status = FlushStatus.pending_owner
         audit(db, actor, invoice, "red_flush.finance_approved", "waiting for owner approval")
         db.commit()

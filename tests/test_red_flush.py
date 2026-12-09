@@ -94,6 +94,18 @@ def test_partial_red_flush_returns_422(client):
     assert response.json()["detail"] == "部分红冲不在本期范围"
 
 
+def test_cross_month_owner_approval_can_be_configured_off(client, monkeypatch):
+    invoice_id, _ = seed_invoice(issued_at=datetime(2020, 1, 15, tzinfo=timezone.utc))
+    monkeypatch.setattr(main, "CROSS_MONTH_OWNER_APPROVAL_REQUIRED", False)
+    calls = []
+    monkeypatch.setattr(main, "red_flush_provider", lambda invoice, request: calls.append(request.id) or "mock-red")
+    request = client.post(f"/invoices/{invoice_id}/red-flush", headers=headers(), json={"reason": "contract_change"})
+    result = client.post(f"/red-flush-requests/{request.json()['request_id']}/finance-approve", headers=headers())
+    assert result.status_code == 200
+    assert result.json()["status"] == "completed"
+    assert len(calls) == 1
+
+
 def test_other_reason_requires_explanation_and_role_checks(client):
     invoice_id, _ = seed_invoice()
     missing = client.post(f"/invoices/{invoice_id}/red-flush", headers=headers(), json={"reason": "other"})
